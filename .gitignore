@@ -1,0 +1,18 @@
+# macOS
+.DS_Store
+
+# Python
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# PlatformIO / ESP-IDF generated
+.pio/
+.dummy/
+.cache/
+managed_components/
+compile_commands.json
+
+# Wi-Fi credentials (copy wifi_secrets.example.h to wifi_secrets.h)
+xiao-ble-leds/include/wifi_secrets.h

@@ -1,0 +1,159 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1200" height="830" viewBox="0 0 1200 830" font-family="-apple-system, 'Segoe UI', Helvetica, Arial, sans-serif">
+  <defs>
+    <!-- Ground symbol, origin at the connection point -->
+    <g id="gnd" stroke="#222" stroke-width="2.5" stroke-linecap="round">
+      <line x1="0" y1="0" x2="0" y2="16"/>
+      <line x1="-14" y1="16" x2="14" y2="16"/>
+      <line x1="-9" y1="22" x2="9" y2="22"/>
+      <line x1="-4" y1="28" x2="4" y2="28"/>
+    </g>
+    <!-- Light-emission arrows of an LED -->
+    <g id="rays" stroke="#222" stroke-width="1.8" fill="none">
+      <line x1="-4" y1="-18" x2="4" y2="-30"/><polyline points="-1,-30 4,-30 4,-25"/>
+      <line x1="6" y1="-18" x2="14" y2="-30"/><polyline points="9,-30 14,-30 14,-25"/>
+    </g>
+  </defs>
+
+  <rect width="1200" height="830" fill="#ffffff"/>
+  <text x="40" y="48" font-size="24" font-weight="700" fill="#111">Conexionado · XIAO ESP32-C6 LED status indicator</text>
+
+  <!-- ================= Wires ================= -->
+  <g fill="none" stroke="#222" stroke-width="2.5" stroke-linejoin="round">
+    <!-- D0 / A0: battery divider -->
+    <path d="M760 210 H740 V120 H330"/>
+    <path d="M650 120 V250"/>
+    <path d="M560 120 V175 M560 187 V250"/>
+    <!-- D1: red LED -->
+    <path d="M760 260 H700 V320 H200"/>
+    <!-- D2: power button (wire broken by the button contacts) -->
+    <path d="M760 310 H715 V420 H495"/>
+    <path d="M445 420 H200"/>
+    <!-- D3: blue LED -->
+    <path d="M760 360 H730 V520 H200"/>
+    <!-- D4: yellow LED -->
+    <path d="M760 410 H745 V620 H200"/>
+    <!-- Board GND -->
+    <path d="M960 260 H1010 V290"/>
+    <!-- Battery -->
+    <path d="M840 560 V680"/>
+    <path d="M900 560 V680"/>
+    <path d="M900 620 H990"/>
+  </g>
+  <g fill="#222">
+    <circle cx="650" cy="120" r="4.5"/>
+    <circle cx="560" cy="120" r="4.5"/>
+    <circle cx="900" cy="620" r="4.5"/>
+  </g>
+
+  <!-- ================= D0: divider ================= -->
+  <rect x="435" y="109" width="70" height="22" fill="#fff" stroke="#222" stroke-width="2.5"/>
+  <text x="470" y="100" font-size="14" text-anchor="middle" fill="#111">R1 · 220 kΩ</text>
+  <rect x="639" y="150" width="22" height="70" fill="#fff" stroke="#222" stroke-width="2.5"/>
+  <text x="668" y="180" font-size="14" fill="#111">R2</text>
+  <text x="668" y="197" font-size="14" fill="#111">220 kΩ</text>
+  <g stroke="#222" stroke-width="3"><line x1="544" y1="175" x2="576" y2="175"/><line x1="544" y1="187" x2="576" y2="187"/></g>
+  <text x="584" y="180" font-size="14" fill="#111">C</text>
+  <text x="584" y="197" font-size="14" fill="#111">100 nF</text>
+  <use href="#gnd" xlink:href="#gnd" x="650" y="250"/>
+  <use href="#gnd" xlink:href="#gnd" x="560" y="250"/>
+  <rect x="262" y="108" width="68" height="24" rx="12" fill="#fde68a" stroke="#b45309" stroke-width="1.5"/>
+  <text x="296" y="125" font-size="14" font-weight="700" text-anchor="middle" fill="#111">BAT+</text>
+  <text x="262" y="160" font-size="13" fill="#555">Medida de batería (divisor ½)</text>
+
+  <!-- ================= D1: red LED ================= -->
+  <rect x="525" y="309" width="70" height="22" fill="#fff" stroke="#222" stroke-width="2.5"/>
+  <text x="560" y="300" font-size="14" text-anchor="middle" fill="#111">150 Ω</text>
+  <polygon points="394,306 394,334 368,320" fill="#ef4444" stroke="#222" stroke-width="2"/>
+  <line x1="368" y1="305" x2="368" y2="335" stroke="#222" stroke-width="3"/>
+  <use href="#rays" xlink:href="#rays" x="380" y="320"/>
+  <text x="380" y="355" font-size="14" text-anchor="middle" fill="#111">LED rojo</text>
+  <use href="#gnd" xlink:href="#gnd" x="200" y="320"/>
+
+  <!-- ================= D2: power button ================= -->
+  <g stroke="#222" stroke-width="2.5" fill="#fff">
+    <circle cx="445" cy="420" r="4"/>
+    <circle cx="495" cy="420" r="4"/>
+    <line x1="440" y1="404" x2="500" y2="404"/>
+    <line x1="470" y1="404" x2="470" y2="390"/>
+    <line x1="460" y1="390" x2="480" y2="390"/>
+  </g>
+  <text x="470" y="378" font-size="14" text-anchor="middle" font-weight="700" fill="#111">Pulsador</text>
+  <text x="470" y="448" font-size="13" text-anchor="middle" fill="#555">4 patas: usar dos en diagonal · sin resistencia</text>
+  <use href="#gnd" xlink:href="#gnd" x="200" y="420"/>
+
+  <!-- ================= D3: blue LED ================= -->
+  <rect x="525" y="509" width="70" height="22" fill="#fff" stroke="#222" stroke-width="2.5"/>
+  <text x="560" y="500" font-size="14" text-anchor="middle" fill="#111">47–68 Ω</text>
+  <polygon points="394,506 394,534 368,520" fill="#3b82f6" stroke="#222" stroke-width="2"/>
+  <line x1="368" y1="505" x2="368" y2="535" stroke="#222" stroke-width="3"/>
+  <use href="#rays" xlink:href="#rays" x="380" y="520"/>
+  <text x="380" y="555" font-size="14" text-anchor="middle" fill="#111">LED azul</text>
+  <use href="#gnd" xlink:href="#gnd" x="200" y="520"/>
+
+  <!-- ================= D4: yellow LED ================= -->
+  <rect x="525" y="609" width="70" height="22" fill="#fff" stroke="#222" stroke-width="2.5"/>
+  <text x="560" y="600" font-size="14" text-anchor="middle" fill="#111">150 Ω</text>
+  <polygon points="394,606 394,634 368,620" fill="#facc15" stroke="#222" stroke-width="2"/>
+  <line x1="368" y1="605" x2="368" y2="635" stroke="#222" stroke-width="3"/>
+  <use href="#rays" xlink:href="#rays" x="380" y="620"/>
+  <text x="380" y="655" font-size="14" text-anchor="middle" fill="#111">LED amarillo</text>
+  <use href="#gnd" xlink:href="#gnd" x="200" y="620"/>
+
+  <!-- ================= Board ================= -->
+  <rect x="835" y="152" width="50" height="22" rx="5" fill="#9ca3af" stroke="#4b5563" stroke-width="1.5"/>
+  <text x="860" y="146" font-size="12" text-anchor="middle" fill="#555">USB-C</text>
+  <rect x="760" y="170" width="200" height="390" rx="14" fill="#1e3a5f" stroke="#0f1f33" stroke-width="2"/>
+  <text font-size="17" font-weight="700" fill="#fff" text-anchor="middle" transform="translate(898 440) rotate(-90)">XIAO ESP32-C6</text>
+
+  <g font-size="14">
+    <!-- Left header -->
+    <text x="774" y="215" fill="#fff" font-weight="700">D0 <tspan fill="#9fb3c8" font-weight="400">A0 · GPIO0</tspan></text>
+    <text x="774" y="265" fill="#fff" font-weight="700">D1 <tspan fill="#9fb3c8" font-weight="400">GPIO1</tspan></text>
+    <text x="774" y="315" fill="#fde047" font-weight="700">D2 <tspan fill="#fde047" font-weight="400">GPIO2 ⚡</tspan></text>
+    <text x="774" y="365" fill="#fff" font-weight="700">D3 <tspan fill="#9fb3c8" font-weight="400">GPIO21</tspan></text>
+    <text x="774" y="415" fill="#fff" font-weight="700">D4 <tspan fill="#9fb3c8" font-weight="400">GPIO22</tspan></text>
+    <text x="774" y="465" fill="#64748b">D5</text>
+    <text x="774" y="515" fill="#64748b">D6</text>
+    <!-- Right header -->
+    <text x="946" y="215" fill="#64748b" text-anchor="end">5V</text>
+    <text x="946" y="265" fill="#fff" font-weight="700" text-anchor="end">GND</text>
+    <text x="946" y="315" fill="#64748b" text-anchor="end">3V3</text>
+    <text x="946" y="365" fill="#64748b" text-anchor="end">D10</text>
+    <text x="946" y="415" fill="#64748b" text-anchor="end">D9</text>
+    <text x="946" y="465" fill="#64748b" text-anchor="end">D8</text>
+    <text x="946" y="515" fill="#64748b" text-anchor="end">D7</text>
+  </g>
+  <g fill="#d4a017" stroke="#7c5a00" stroke-width="1.2">
+    <circle cx="760" cy="210" r="5"/><circle cx="760" cy="260" r="5"/><circle cx="760" cy="310" r="5"/>
+    <circle cx="760" cy="360" r="5"/><circle cx="760" cy="410" r="5"/><circle cx="760" cy="460" r="5"/>
+    <circle cx="760" cy="510" r="5"/>
+    <circle cx="960" cy="210" r="5"/><circle cx="960" cy="260" r="5"/><circle cx="960" cy="310" r="5"/>
+    <circle cx="960" cy="360" r="5"/><circle cx="960" cy="410" r="5"/><circle cx="960" cy="460" r="5"/>
+    <circle cx="960" cy="510" r="5"/>
+    <rect x="832" y="553" width="16" height="12" rx="2"/>
+    <rect x="892" y="553" width="16" height="12" rx="2"/>
+  </g>
+  <use href="#gnd" xlink:href="#gnd" x="1010" y="290"/>
+  <text x="1030" y="312" font-size="13" fill="#555">masa común</text>
+
+  <!-- ================= Battery ================= -->
+  <text x="822" y="590" font-size="13" text-anchor="end" fill="#555">BAT−</text>
+  <text x="918" y="590" font-size="13" fill="#555">BAT+</text>
+  <text x="826" y="650" font-size="12" text-anchor="end" fill="#777">pads en la</text><text x="826" y="665" font-size="12" text-anchor="end" fill="#777">cara inferior</text>
+  <rect x="990" y="608" width="68" height="24" rx="12" fill="#fde68a" stroke="#b45309" stroke-width="1.5"/>
+  <text x="1024" y="625" font-size="14" font-weight="700" text-anchor="middle" fill="#111">BAT+</text>
+  <rect x="805" y="680" width="130" height="62" rx="8" fill="#e5e7eb" stroke="#374151" stroke-width="2"/>
+  <text x="840" y="700" font-size="16" font-weight="700" text-anchor="middle" fill="#111">−</text>
+  <text x="900" y="700" font-size="16" font-weight="700" text-anchor="middle" fill="#b91c1c">+</text>
+  <text x="870" y="718" font-size="14" font-weight="700" text-anchor="middle" fill="#111">LiPo 1S</text>
+  <text x="870" y="735" font-size="12" text-anchor="middle" fill="#333">3,7 V · 900 mAh</text>
+
+  <!-- ================= Notes ================= -->
+  <rect x="40" y="690" width="720" height="112" rx="10" fill="#f8fafc" stroke="#cbd5e1"/>
+  <g font-size="13.5" fill="#222">
+    <text x="58" y="716">⏚  Todas las masas van al pin GND de la XIAO.</text>
+    <text x="58" y="739">⚡  D2 es un LP GPIO: el pulsador despierta la placa del deep sleep (pull-up interno).</text>
+    <text x="58" y="762">LED: lado plano del triángulo (ánodo) hacia la resistencia, barra (cátodo) hacia GND.</text>
+    <text x="58" y="785">El nodo BAT+ del divisor es el mismo que el pad BAT+ de la batería.</text>
+  </g>
+</svg>

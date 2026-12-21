@@ -28,6 +28,12 @@ public:
     /** Send one text line to the client (notify) and cache it for reads. */
     void sendStatus(const char* line);
 
+    /**
+     * Fast advertising interval (while Wi-Fi is on, to survive coexistence)
+     * or the slow, low-power one. Applied at once if advertising.
+     */
+    void setFastAdvertising(bool fast);
+
     /** Update the Battery Level characteristic and notify subscribers. */
     void setBatteryLevel(uint8_t percent);
 

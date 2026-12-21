@@ -22,7 +22,7 @@ namespace cfg {
 // Firmware version (shown on the web monitor and logged at boot).
 // Bump both values on every release.
 // -----------------------------------------------------------------------------
-constexpr const char* FW_VERSION = "1.3.0";
+constexpr const char* FW_VERSION = "1.4.0";
 constexpr const char* FW_DATE    = "2026-12-21";
 
 // -----------------------------------------------------------------------------
@@ -77,13 +77,7 @@ constexpr uint16_t BATTERY_FULL_MV     = 4040;
 // so a reading that wobbles around the threshold does not toggle it).
 constexpr uint8_t  BATTERY_LOW_PCT       = 20;
 constexpr uint8_t  BATTERY_LOW_CLEAR_PCT = 25;
-// Charge complete: the board cannot read the charger status, so "full" means
-// the reading stayed >= FULL_DETECT_MV for FULL_SAMPLES consecutive
-// measurements (one every BATTERY_PERIOD_MS). The margin below FULL_MV absorbs
-// ADC noise. Re-armed once the charge drops below REARM_PCT.
-constexpr uint16_t BATTERY_FULL_DETECT_MV = BATTERY_FULL_MV - 20;
-constexpr uint8_t  BATTERY_FULL_SAMPLES   = 3;
-constexpr uint8_t  BATTERY_FULL_REARM_PCT = 90;
+// Charge complete: see CHARGE_FULL_* below.
 
 // Low battery pattern, shown on the LED assigned to the "dnd" signal
 // (yellow if dnd has no LED): BLINKS flashes of ON_MS with OFF_MS gaps,
@@ -94,13 +88,20 @@ constexpr uint32_t LOW_BAT_BLINK_OFF_MS = 1000;
 constexpr uint32_t LOW_BAT_REPEAT_MS    = 30000;
 
 // Charging indication (src/charge_monitor.*): the dnd LED (yellow if dnd has
-// no LED) blinks with this full period while charging, until the battery
-// reads 100 %. It takes precedence over the low-battery pattern.
+// no LED) blinks with this full period while charging, until the charge is
+// complete (CHARGE_FULL_*). It takes precedence over the low-battery pattern.
+// The "charge completed" push notification is sent at that moment too.
 // Charging = a USB host (PC) is attached, or the battery readings say so:
 //   on  : step up >= STEP_MV between two readings, or rise >= RISE_MV across
 //         the last WINDOW readings (one every BATTERY_PERIOD_MS);
 //   off : reading DROP_MV below the highest one of the window (unplugged).
 constexpr uint32_t CHARGE_BLINK_MS = 1000;   // 1 Hz.
+// End of charge: the charger holds the cell at its final voltage (~4150 mV
+// read here) while the current tapers off. "Full" = every reading of the
+// last FULL_HOLD readings at or above FULL_MV - FULL_TOL_MV (ADC noise).
+constexpr uint16_t CHARGE_FULL_MV          = 4150;
+constexpr uint16_t CHARGE_FULL_TOL_MV      = 20;
+constexpr uint8_t  CHARGE_FULL_HOLD        = 30;  // 30 min with 60 s readings.
 constexpr uint16_t CHARGE_STEP_MV  = 20;
 constexpr uint16_t CHARGE_RISE_MV  = 8;
 constexpr size_t   CHARGE_WINDOW   = 15;     // 15 min with 60 s readings.
@@ -127,9 +128,18 @@ constexpr bool    USE_EXTERNAL_ANTENNA = false;
 
 // -----------------------------------------------------------------------------
 // Feature switch: Wi-Fi + embedded web monitor (details further below).
-// Wi-Fi costs ~60-100 mA extra: set to false for battery use.
+// Wi-Fi costs ~35-80 mA extra, so by default it only runs while a PC is
+// attached to the USB-C port (the board is then powered by USB):
+//   Off     : never (no web page, no push notifications)
+//   Always  : always on, also on battery
+//   WhenUsb : on while a USB host is attached (see USB_GONE_MS)
 // -----------------------------------------------------------------------------
-constexpr bool WEB_UI_ENABLED = false;
+enum class WebUiMode : uint8_t { Off, Always, WhenUsb };
+constexpr WebUiMode WEB_UI_MODE      = WebUiMode::WhenUsb;
+// The USB host is considered gone only after this long without seeing it:
+// the SOF-based detection reports short false "disconnected" glitches.
+// Used by the web switch and by the charging detection.
+constexpr uint32_t  USB_GONE_MS      = 5000;
 
 // -----------------------------------------------------------------------------
 // BLE identity
@@ -147,11 +157,13 @@ constexpr uint16_t UUID_BATTERY_LEVEL   = 0x2A19;
 
 // Advertising interval in units of 0.625 ms. A slow interval saves battery
 // at the cost of slightly longer discovery time (~0.5-1 s here).
-// With Wi-Fi on, the radio is time-shared (coexistence) and many slow
-// advertisements are lost: discovery took 20-30 s. Advertise faster then;
-// the extra cost is negligible next to Wi-Fi's.
-constexpr uint16_t ADV_INTERVAL_MIN = WEB_UI_ENABLED ? 160 : 800;   // 100 ms : 500 ms
-constexpr uint16_t ADV_INTERVAL_MAX = WEB_UI_ENABLED ? 240 : 1200;  // 150 ms : 750 ms
+// While Wi-Fi is on, the radio is time-shared (coexistence) and many slow
+// advertisements are lost: discovery took 20-30 s. The board switches to the
+// fast interval then; the extra cost is negligible next to Wi-Fi's.
+constexpr uint16_t ADV_INTERVAL_MIN      = 800;   // 500 ms
+constexpr uint16_t ADV_INTERVAL_MAX      = 1200;  // 750 ms
+constexpr uint16_t ADV_FAST_INTERVAL_MIN = 160;   // 100 ms
+constexpr uint16_t ADV_FAST_INTERVAL_MAX = 240;   // 150 ms
 
 // TX power in dBm. 0 dBm is plenty for a desk/room; raise if range is short.
 constexpr int8_t BLE_TX_POWER_DBM = 0;
@@ -166,7 +178,7 @@ constexpr size_t CMD_QUEUE_DEPTH = 8;
 // is set there, WIFI_STA_SSID (include/wifi_secrets.h) is used. If the SSID is
 // empty or the connection fails, the board creates its own access point.
 // The monitor page is served on port 80 in both cases.
-// Wi-Fi costs ~60-100 mA extra: set WEB_UI_ENABLED to false for battery use.
+// When it runs is decided by WEB_UI_MODE (above).
 // -----------------------------------------------------------------------------
 constexpr const char* WIFI_HOSTNAME        = "led-indicator";   // led-indicator.local
 constexpr const char* WIFI_AP_SSID         = "led_indicator";

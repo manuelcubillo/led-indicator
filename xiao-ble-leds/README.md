@@ -127,7 +127,9 @@ El PC (`../pc-control`) no manda colores: solo avisa de qué está en uso (`mic`
 
 ## 7. Monitor web (Wi-Fi)
 
-> **Desactivado por defecto** (`WEB_UI_ENABLED = false` en `include/config.h`) para ahorrar batería. Sin Wi-Fi tampoco se envían las notificaciones push de la sección 8. Para usar la web, ponlo a `true` y vuelve a flashear.
+> **Solo con el PC conectado por USB-C** (`WEB_UI_MODE = WebUiMode::WhenUsb` en `include/config.h`). El Wi-Fi se enciende al detectar el PC y se apaga 5 s después de desconectarlo, porque con batería gasta más que todo lo demás junto. Con un cargador de pared no hay web: no tiene datos USB que detectar. Las notificaciones push de la sección 8 solo salen mientras hay Wi-Fi; si no, quedan en cola (hasta 4). Otros modos: `Off` (nunca) y `Always` (siempre, también con batería).
+>
+> Mientras el Wi-Fi está encendido, el BLE anuncia cada 100–150 ms en vez de cada 500–750 ms: con la radio compartida, el anuncio lento tardaba 20–30 s en descubrirse.
 
 La placa sirve una página de monitorización en `http://led-indicator.local/` (o en su IP). Si no consigue unirse a ninguna red, crea la suya: `led_indicator`, contraseña `ledindicator`, en `http://192.168.4.1/`.
 
@@ -144,9 +146,10 @@ La placa sirve una página de monitorización en `http://led-indicator.local/` (
 - **Cargando**: el LED de `dnd` (amarillo si `dnd` no tiene LED) parpadea a **1 Hz** mientras carga, hasta que la batería lee el 100 %. Después vuelve a su estado normal hasta la próxima carga. Mientras carga, este parpadeo sustituye al patrón de batería baja.
   - La placa no puede leer el cargador, así que lo deduce de dos formas: **un PC conectado al USB-C** se detecta al momento; **un cargador de pared** se detecta por la tensión: un salto de +20 mV entre dos medidas o una subida de +8 mV en 15 min. Deja de considerarse cargando cuando la lectura cae 15 mV por debajo de la máxima reciente.
   - Con cargador de pared la detección tarda de 1 a 15 min y puede no verse en la zona plana de la curva (~3,8–3,9 V), donde la tensión apenas sube. Al desenchufarlo, el parpadeo puede seguir algún minuto.
-  - Durante la carga la tensión sube algo por encima de la de reposo, así que el 100 % puede llegar un poco antes de que la batería esté llena del todo. El LED de carga de la propia placa es la referencia exacta.
+  - **Fin de la carga**: durante la carga la placa lee más que en reposo (unos 4150 mV al final, frente a 4040 mV en reposo). En la última fase el cargador mantiene la tensión constante mientras baja la corriente, y eso la placa no lo ve. Por eso la carga se da por completada cuando la lectura lleva **30 min seguidos en 4130 mV o más** (`CHARGE_FULL_MV` − `CHARGE_FULL_TOL_MV`). Es una aproximación; el LED de carga de la propia placa es la referencia exacta.
+  - Si conectas la placa con la batería ya llena, el LED parpadea esos 30 min antes de pararse.
   - Ajustes en `include/config.h` (`CHARGE_*`).
-- **Carga completada**: la placa no puede leer el estado del cargador, así que se considera llena cuando la lectura se mantiene en `BATTERY_FULL_MV − 20` (4020 mV) o más durante 3 medidas seguidas (unos 3 min con el USB conectado). Avisa cada vez que se llena, pero no vuelve a avisar mientras siga enchufada: el aviso se rearma al bajar del 90 %.
+- **Carga completada**: se avisa en el mismo momento en que se para el parpadeo de carga (ver el punto anterior), una vez por cada carga.
 - **Notificaciones push** por [ntfy.sh](https://ntfy.sh), equivalentes a `curl -d "<texto>" ntfy.sh/led-indicator-lowBatteryWarning`:
   - `Led indicator low battery: 18%`
   - `Led indicator battery charge completed: 100%`

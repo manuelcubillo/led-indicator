@@ -315,7 +315,7 @@ LedId indicatorLed() {
 void checkBatteryAlerts() {
     const uint8_t pct = gBattery.percent();
     char text[64];
-    switch (gBatteryAlerts.update(gBattery.millivolts(), pct)) {
+    switch (gBatteryAlerts.update(pct)) {
         case BatteryEvent::LowEntered:
             EventLog::add(EventSource::Sys, EventKind::Action,
                           "battery low (%u %%, %u mV): pattern on the %s LED", pct,
@@ -326,12 +326,6 @@ void checkBatteryAlerts() {
         case BatteryEvent::LowCleared:
             EventLog::add(EventSource::Sys, EventKind::Action, "battery no longer low (%u %%)", pct);
             break;
-        case BatteryEvent::Full:
-            EventLog::add(EventSource::Sys, EventKind::Action, "battery charge complete (%u mV)",
-                          gBattery.millivolts());
-            snprintf(text, sizeof(text), "Led indicator battery charge completed: %u%%", pct);
-            gNotifier.send(text);
-            break;
         default: break;
     }
 }
@@ -341,7 +335,7 @@ void serviceBattery(uint32_t now) {
     gLastBatteryMs = now;
     gBattery.sample();
     gBle.setBatteryLevel(gBattery.percent());
-    gCharge.addSample(gBattery.millivolts(), gBattery.percent());
+    gCharge.addSample(gBattery.millivolts());
     LOG("[bat] %u mV (%u %%)%s\n", gBattery.millivolts(), gBattery.percent(),
         gCharge.charging() ? " charging" : "");
     checkBatteryAlerts();
@@ -353,7 +347,7 @@ void serviceCharge(uint32_t now) {
     switch (gCharge.update(now)) {
         case ChargeMonitor::Change::Started:
             EventLog::add(EventSource::Sys, EventKind::Action,
-                          "charging (%s, %u mV): blinking the %s LED until 100 %%",
+                          "charging (%s, %u mV): blinking the %s LED until the charge completes",
                           gCharge.usbHost() ? "USB host attached" : "voltage rising",
                           gBattery.millivolts(), LedController::name(indicatorLed()));
             break;
@@ -365,8 +359,12 @@ void serviceCharge(uint32_t now) {
     }
     if (gCharge.fullReached() && !wasFull) {
         EventLog::add(EventSource::Sys, EventKind::Action,
-                      "battery at 100 %% while charging (%u mV): charging blink stopped",
-                      gBattery.millivolts());
+                      "battery charge complete (%u mV held %u min): charging blink stopped",
+                      gBattery.millivolts(),
+                      static_cast<unsigned>(cfg::CHARGE_FULL_HOLD * cfg::BATTERY_PERIOD_MS / 60000));
+        char text[64];
+        snprintf(text, sizeof(text), "Led indicator battery charge completed: %u%%", gBattery.percent());
+        gNotifier.send(text);
     }
 }
 
@@ -460,6 +458,38 @@ void serviceButton() {
 }
 
 // -----------------------------------------------------------------------------
+// Wi-Fi / web monitor
+// -----------------------------------------------------------------------------
+
+/** Should Wi-Fi be on now, according to cfg::WEB_UI_MODE? */
+bool webWanted() {
+    switch (cfg::WEB_UI_MODE) {
+        case cfg::WebUiMode::Always:  return true;
+        case cfg::WebUiMode::WhenUsb: return gCharge.usbHost();  // Debounced.
+        default:                      return false;
+    }
+}
+
+/** Start / stop Wi-Fi as needed, then serve HTTP and push notifications. */
+void serviceWeb() {
+    if (cfg::WEB_UI_MODE == cfg::WebUiMode::Off) return;
+    const bool want = webWanted();
+    if (want != gWeb.running()) {
+        if (want) {
+            EventLog::add(EventSource::Sys, EventKind::Info, "%s: starting Wi-Fi",
+                          gCharge.usbHost() ? "USB host attached" : "web always on");
+            gWeb.start();
+        } else {
+            EventLog::add(EventSource::Sys, EventKind::Info, "USB host gone: stopping Wi-Fi");
+            gWeb.stop();
+        }
+        gBle.setFastAdvertising(want);
+    }
+    gWeb.handle();
+    if (gWeb.running()) gNotifier.handle();
+}
+
+// -----------------------------------------------------------------------------
 // Scheduling of loop()
 // -----------------------------------------------------------------------------
 
@@ -471,7 +501,7 @@ void serviceButton() {
  */
 uint32_t msUntilNextWork(uint32_t now) {
     uint32_t wait = cfg::IDLE_TICK_MS;
-    if (cfg::WEB_UI_ENABLED) wait = min(wait, cfg::WEB_POLL_MS);
+    if (gWeb.running())      wait = min(wait, cfg::WEB_POLL_MS);
     if (gButton.busy())      wait = min(wait, cfg::BUTTON_POLL_MS);
     wait = min(wait, gLeds.msUntilNextChange(now));
     wait = min(wait, gBatteryAlerts.msUntilPatternChange(now));
@@ -608,12 +638,12 @@ void setup() {
     gLeds.begin();
     gSignals.begin(gLeds);
     gBattery.begin();
-    gCharge.addSample(gBattery.millivolts(), gBattery.percent());
+    gCharge.addSample(gBattery.millivolts());
     checkBatteryAlerts();  // A low battery is shown from boot.
     gBle.begin();
     gBle.setBatteryLevel(gBattery.percent());
 
-    if (cfg::WEB_UI_ENABLED) {
+    if (cfg::WEB_UI_MODE != cfg::WebUiMode::Off) {
         gWeb.begin(appendStateJson,
                    [](const char* text) { handleCommand(text, EventSource::Web); });
     }
@@ -626,7 +656,6 @@ void loop() {
     while (gBle.popCommand(text, sizeof(text))) {
         handleCommand(text, EventSource::Ble);
     }
-    if (cfg::WEB_UI_ENABLED) gWeb.handle();
 
     const uint32_t now = millis();
     serviceButton();
@@ -635,7 +664,7 @@ void loop() {
     serviceBattery(now);
     serviceCharge(now);
     serviceIndicatorPattern(now);
-    if (cfg::WEB_UI_ENABLED) gNotifier.handle();
+    serviceWeb();
     serviceSchedule(now);
 
     // Block until the next deadline; the chip light-sleeps meanwhile.

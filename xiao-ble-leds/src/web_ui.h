@@ -13,6 +13,8 @@
  * (cfg::WIFI_AP_SSID) and keeps retrying the station in the background:
  * routers with PMF may refuse a board that rebooted without saying goodbye
  * for a few minutes ("comeback time"). Without an SSID it is AP only.
+ * Wi-Fi only runs between start() and stop(), so main.cpp can turn it on
+ * while a PC is attached over USB and off on battery (cfg::WEB_UI_MODE).
  * All handlers run from loop() via handle(), i.e. in the same task that
  * executes BLE commands, so no extra locking is needed for device state.
  */
@@ -28,7 +30,14 @@ public:
     /** Executes one text command coming from the web page. */
     using CommandFn = std::function<void(const char* text)>;
 
+    /** Load the credentials and register the HTTP routes. Wi-Fi stays off. */
     void begin(StateFn state, CommandFn command);
+
+    /** Turn Wi-Fi on: join the network (or start the AP) and serve HTTP. */
+    void start();
+    /** Close the server and switch the Wi-Fi radio off. */
+    void stop();
+    bool running() const { return _running; }
 
     /** Drive Wi-Fi connection state and serve HTTP. Call from loop(). */
     void handle();
@@ -39,7 +48,7 @@ private:
     /** (Re)start the station with the current credentials. */
     void applyStation();
     void startAccessPoint();
-    void startServer();
+    void registerRoutes();
     void startMdns();
     void handleStation();
 
@@ -55,7 +64,7 @@ private:
     uint32_t  _staRetryMs    = 0;
     bool      _apUp          = false;
     bool      _mdnsUp        = false;
-    bool      _serverUp      = false;
+    bool      _running       = false;  // Between start() and stop().
 };
 
 /** Append `s` to `out` as a quoted, escaped JSON string. */

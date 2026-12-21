@@ -1,11 +1,11 @@
 /**
  * @file battery_alerts.cpp
- * @brief Low battery / charge complete detection and low-battery pattern.
+ * @brief Low battery detection and low-battery pattern.
  */
 #include "battery_alerts.h"
 #include "config.h"
 
-BatteryEvent BatteryAlerts::update(uint16_t millivolts, uint8_t percent) {
+BatteryEvent BatteryAlerts::update(uint8_t percent) {
     BatteryEvent event = BatteryEvent::None;
 
     if (!_low && percent < cfg::BATTERY_LOW_PCT) {
@@ -15,20 +15,6 @@ BatteryEvent BatteryAlerts::update(uint16_t millivolts, uint8_t percent) {
     } else if (_low && percent >= cfg::BATTERY_LOW_CLEAR_PCT) {
         _low  = false;
         event = BatteryEvent::LowCleared;
-    }
-
-    if (millivolts >= cfg::BATTERY_FULL_DETECT_MV) {
-        if (_fullSamples < UINT8_MAX) ++_fullSamples;
-    } else {
-        _fullSamples = 0;
-    }
-    if (_fullReported && percent < cfg::BATTERY_FULL_REARM_PCT) _fullReported = false;
-
-    // Reported on a later sample if a low-state event already used this one.
-    if (event == BatteryEvent::None && !_fullReported &&
-        _fullSamples >= cfg::BATTERY_FULL_SAMPLES) {
-        _fullReported = true;
-        event = BatteryEvent::Full;
     }
     return event;
 }

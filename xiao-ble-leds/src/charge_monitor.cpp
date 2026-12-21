@@ -9,7 +9,7 @@
 
 static_assert(cfg::CHARGE_WINDOW >= 2, "the trend needs at least two readings");
 
-void ChargeMonitor::addSample(uint16_t millivolts, uint8_t percent) {
+void ChargeMonitor::addSample(uint16_t millivolts) {
     static_assert(cfg::CHARGE_WINDOW <= kMaxWindow, "CHARGE_WINDOW too large");
     const uint16_t prev = _count ? _window[_count - 1] : millivolts;
 
@@ -35,26 +35,36 @@ void ChargeMonitor::addSample(uint16_t millivolts, uint8_t percent) {
         _count     = 1;
     }
 
-    _lastPct = percent;
+    // End of charge: enough consecutive readings at the charger's final voltage.
+    if (charging() && millivolts >= cfg::CHARGE_FULL_MV - cfg::CHARGE_FULL_TOL_MV) {
+        if (_fullHold < UINT8_MAX) ++_fullHold;
+    } else {
+        _fullHold = 0;
+    }
 }
 
 ChargeMonitor::Change ChargeMonitor::update(uint32_t nowMs) {
-    _usb = usb_serial_jtag_is_connected();
+    if (usb_serial_jtag_is_connected()) {
+        _usbSeen   = true;
+        _usbSeenMs = nowMs;
+    }
+    _usb = _usbSeen && nowMs - _usbSeenMs < cfg::USB_GONE_MS;
 
     const bool is = charging();
     Change change = Change::None;
     if (is && !_wasCharging) {
         _sinceMs         = nowMs;
         _fullThisSession = false;
+        _fullHold        = 0;
         change           = Change::Started;
     } else if (!is && _wasCharging) {
         _fullThisSession = false;
+        _fullHold        = 0;
         change           = Change::Stopped;
     }
     _wasCharging = is;
 
-    // Only a reading taken while charging can end the blinking.
-    if (is && _lastPct >= 100) _fullThisSession = true;
+    if (is && _fullHold >= cfg::CHARGE_FULL_HOLD) _fullThisSession = true;
     return change;
 }
 

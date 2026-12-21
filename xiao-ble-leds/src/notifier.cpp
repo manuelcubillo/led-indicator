@@ -14,11 +14,12 @@ void Notifier::send(const char* text) {
     if (_count == kQueueLen) dropFront();
     snprintf(_queue[_count++], kTextLen, "%s", text);
 
-    if (!cfg::WEB_UI_ENABLED) {
+    if (cfg::WEB_UI_MODE == cfg::WebUiMode::Off) {
         EventLog::add(EventSource::Sys, EventKind::Error,
-                      "notification \"%s\" cannot be sent: Wi-Fi is disabled (WEB_UI_ENABLED)", text);
+                      "notification \"%s\" cannot be sent: Wi-Fi is disabled (WEB_UI_MODE)", text);
     } else {
-        EventLog::add(EventSource::Sys, EventKind::Info, "notification queued: \"%s\"", text);
+        EventLog::add(EventSource::Sys, EventKind::Info,
+                      "notification queued (sent once Wi-Fi is connected): \"%s\"", text);
     }
 }
 

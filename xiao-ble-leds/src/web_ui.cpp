@@ -63,8 +63,29 @@ void WebUi::begin(StateFn state, CommandFn command) {
     WiFi.setHostname(cfg::WIFI_HOSTNAME);
 
     loadCredentials();
+    registerRoutes();
+}
+
+void WebUi::start() {
+    if (_running) return;
+    _running = true;
+    EventLog::add(EventSource::Sys, EventKind::Info, "Wi-Fi on");
     applyStation();
-    startServer();
+    gServer.begin();
+}
+
+void WebUi::stop() {
+    if (!_running) return;
+    gServer.stop();
+    if (_mdnsUp) MDNS.end();
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+    _running      = false;
+    _applyPending = false;
+    _staOnline    = false;
+    _apUp         = false;
+    _mdnsUp       = false;
+    EventLog::add(EventSource::Sys, EventKind::Info, "Wi-Fi off");
 }
 
 void WebUi::loadCredentials() {
@@ -157,7 +178,7 @@ void WebUi::handleStation() {
     }
 }
 
-void WebUi::startServer() {
+void WebUi::registerRoutes() {
     gServer.on("/", HTTP_GET, [] {
         gServer.send_P(200, "text/html; charset=utf-8", WEB_PAGE);
     });
@@ -248,15 +269,14 @@ void WebUi::startServer() {
     });
 
     gServer.onNotFound([] { gServer.send(404, "text/plain", "not found"); });
-    gServer.begin();
-    _serverUp = true;
 }
 
 void WebUi::handle() {
+    if (!_running) return;
     if (_applyPending && millis() - _applyAtMs >= kApplyDelayMs) {
         _applyPending = false;
         applyStation();
     }
     if (_staConfigured) handleStation();
-    if (_serverUp) gServer.handleClient();
+    gServer.handleClient();
 }

@@ -10,6 +10,7 @@
 #include <NimBLEDevice.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
+#include <freertos/semphr.h>
 
 namespace {
 
@@ -40,6 +41,15 @@ void setPeer(const char* addr) {
 constexpr uint8_t kAdvInstance = 0;  // Extended-advertising instance ID.
 #endif
 
+// Advertising configuration. Changed from loop() (setFastAdvertising) and
+// used from the NimBLE task (restart on disconnect): guarded by gAdvMux.
+bool          gFastAdv       = false;
+bool          gAdvConfigured = false;
+SemaphoreHandle_t gAdvMux    = nullptr;
+
+uint16_t advMin() { return gFastAdv ? cfg::ADV_FAST_INTERVAL_MIN : cfg::ADV_INTERVAL_MIN; }
+uint16_t advMax() { return gFastAdv ? cfg::ADV_FAST_INTERVAL_MAX : cfg::ADV_INTERVAL_MAX; }
+
 // -----------------------------------------------------------------------------
 // Advertising
 // The Arduino-ESP32 libs for the C6 build NimBLE with Bluetooth 5 extended
@@ -47,12 +57,12 @@ constexpr uint8_t kAdvInstance = 0;  // Extended-advertising instance ID.
 // We still emit *legacy* PDUs so every PC / browser can discover the board.
 // -----------------------------------------------------------------------------
 
-/** Configure (first call) and start advertising. */
+/** Configure (first call / after an interval change) and start advertising. */
 void startAdvertising() {
+    if (gAdvMux) xSemaphoreTake(gAdvMux, portMAX_DELAY);
 #if CONFIG_BT_NIMBLE_EXT_ADV
-    static bool configured = false;
     NimBLEExtAdvertising* adv = NimBLEDevice::getAdvertising();
-    if (!configured) {
+    if (!gAdvConfigured) {
         // Advertising packet: flags + 128-bit service UUID (21 of 31 bytes).
         NimBLEExtAdvertisement data(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
         data.setLegacyAdvertising(true);
@@ -60,8 +70,8 @@ void startAdvertising() {
         data.setScannable(true);
         data.setFlags(BLE_HS_ADV_F_DISC_GEN | BLE_HS_ADV_F_BREDR_UNSUP);
         data.addServiceUUID(cfg::UUID_LED_SERVICE);
-        data.setMinInterval(cfg::ADV_INTERVAL_MIN);
-        data.setMaxInterval(cfg::ADV_INTERVAL_MAX);
+        data.setMinInterval(advMin());
+        data.setMaxInterval(advMax());
 
         // Scan response: the device name.
         NimBLEExtAdvertisement scanRsp(BLE_HCI_LE_PHY_1M, BLE_HCI_LE_PHY_1M);
@@ -70,9 +80,9 @@ void startAdvertising() {
         scanRsp.setScannable(true);
         scanRsp.setName(cfg::BLE_DEVICE_NAME);
 
-        configured = adv->setInstanceData(kAdvInstance, data) &&
-                     adv->setScanResponseData(kAdvInstance, scanRsp);
-        if (!configured) LOG("[ble] Failed to configure advertising data\n");
+        gAdvConfigured = adv->setInstanceData(kAdvInstance, data) &&
+                         adv->setScanResponseData(kAdvInstance, scanRsp);
+        if (!gAdvConfigured) LOG("[ble] Failed to configure advertising data\n");
     }
     adv->start(kAdvInstance);
 #else
@@ -80,10 +90,11 @@ void startAdvertising() {
     adv->setName(cfg::BLE_DEVICE_NAME);
     adv->addServiceUUID(cfg::UUID_LED_SERVICE);  // Lets clients filter scans.
     adv->enableScanResponse(true);               // Name goes in scan response.
-    adv->setMinInterval(cfg::ADV_INTERVAL_MIN);
-    adv->setMaxInterval(cfg::ADV_INTERVAL_MAX);
+    adv->setMinInterval(advMin());
+    adv->setMaxInterval(advMax());
     adv->start();
 #endif
+    if (gAdvMux) xSemaphoreGive(gAdvMux);
 }
 
 // -----------------------------------------------------------------------------
@@ -135,8 +146,9 @@ StatusCallbacks gStatusCallbacks;
 }  // namespace
 
 void BleLink::begin() {
-    gOwner = this;
-    gQueue = xQueueCreate(cfg::CMD_QUEUE_DEPTH, sizeof(CmdMsg));
+    gOwner  = this;
+    gQueue  = xQueueCreate(cfg::CMD_QUEUE_DEPTH, sizeof(CmdMsg));
+    gAdvMux = xSemaphoreCreateMutex();
 
     NimBLEDevice::init(cfg::BLE_DEVICE_NAME);
     NimBLEDevice::setPower(cfg::BLE_TX_POWER_DBM);
@@ -173,6 +185,32 @@ void BleLink::begin() {
 
     EventLog::add(EventSource::Ble, EventKind::Info, "advertising as \"%s\" (%s)",
                   cfg::BLE_DEVICE_NAME, NimBLEDevice::getAddress().toString().c_str());
+}
+
+void BleLink::setFastAdvertising(bool fast) {
+    xSemaphoreTake(gAdvMux, portMAX_DELAY);
+    if (fast == gFastAdv) {
+        xSemaphoreGive(gAdvMux);
+        return;
+    }
+    gFastAdv       = fast;
+    gAdvConfigured = false;  // Next start uses the new interval.
+#if CONFIG_BT_NIMBLE_EXT_ADV
+    NimBLEExtAdvertising* adv = NimBLEDevice::getAdvertising();
+    const bool active = adv->isActive(kAdvInstance);
+    if (active) adv->stop(kAdvInstance);
+#else
+    NimBLEAdvertising* adv = NimBLEDevice::getAdvertising();
+    const bool active = adv->isAdvertising();
+    if (active) adv->stop();
+#endif
+    xSemaphoreGive(gAdvMux);
+
+    // Connected: nothing is advertising now; the new interval applies when
+    // advertising restarts after the disconnection.
+    if (active) startAdvertising();
+    EventLog::add(EventSource::Ble, EventKind::Info, "advertising interval: %s",
+                  fast ? "fast (100-150 ms, Wi-Fi on)" : "slow (500-750 ms)");
 }
 
 void BleLink::enqueueFromBleTask(const uint8_t* data, size_t len) {
